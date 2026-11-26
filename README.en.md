@@ -182,7 +182,7 @@ Everything is set through environment variables, and nothing else.
 | `OTP_STATIC_CODE` | `123456` | Accepted OTP code |
 | `OTP_TTL_SECONDS` | `300` | OTP validity |
 | `OTP_MAX_ATTEMPTS` | `3` | Entry attempts |
-| `REVERSE_AUTO_VALIDATION_SECONDS` | `0` | `0` = validation through the `artp` CLI only |
+| `REVERSE_AUTO_VALIDATION_SECONDS` | `0` | `0` = validation through the `artp` account (`/api/artp/v1`) or the `artp` CLI only |
 | `DOCS_ENABLED` | `true` | Serves `/swagger.html`, `/openapi.yaml`, `/openapi.json` at the root |
 | `ENV_FILE` | `.env` | Path of the environment file to load |
 
@@ -326,6 +326,11 @@ Responses reproduce, field for field, those captured against the platform — in
 | `orange` | `orange2026` | ORANGE | `ROLE_OPERATEUR_ADMIN`, `ROLE_USER` |
 | `yas` | `yas2026` | YAS | `ROLE_OPERATEUR_ADMIN`, `ROLE_USER` |
 | `expresso` | `expresso2026` | EXPRESSO | `ROLE_OPERATEUR_ADMIN`, `ROLE_USER` |
+| `artp` | `artp2026` | — | `ROLE_ARTP`, `ROLE_USER` |
+
+The `artp` account is the regulator. It belongs to no operator: it only works on `/api/artp/v1`
+([deciding on reverses](#the-reverse-validated-by-the-artp)), and the gateway answers it
+`OPERATEUR_NON_TROUVE`.
 
 The returned `id_token` is an HS512 JWT valid for 24 h, to be presented as `Authorization: Bearer`.
 
@@ -664,6 +669,26 @@ real effect.
 EXPRESSO's confirmation) through to `TERMINE`, the same porting completed **by pure expiry with no
 call at all**, the same scenario in `FIDELITY=contract`, and the check that no error carries a
 `code` field.
+
+### The reverse, validated by the ARTP
+
+1. The number's **origin operator** submits `POST /api/gateway/v1/reverse-requests`
+   `{ "numero": "…" }`. Only it may: `yas` only submits reverses of numbers born at YAS. The answer
+   carries the subscriber of the last porting (`typeAbonne`, `prenom`, `nom`, `numeroPiece`), or
+   `null` when the registry knows none.
+2. While it is `EN_ATTENTE`, the request shows up in **no** operator queue: neither `a-traiter` nor
+   `a-confirmer`.
+3. The `artp` account sees it in `GET /api/artp/v1/reverse-requests/en-attente`, for every operator,
+   and decides with `POST /api/artp/v1/reverse-requests/{id}/decision`, whose body is
+   `{ "accepte": true }` or `{ "accepte": false }`.
+4. A validation creates the `REVERSE` request directly at `CONFIRMATION`. The source is the current
+   holder and the recipient the origin operator, with `processus` and `routageInfo` already set. It
+   shows up in `a-confirmer` for **every** operator, recipient included. A rejection creates nothing.
+5. Once every confirmation is in, the engine pronounces the `COMPLETION`, reserved to the ARTP, and
+   the number goes back to its origin operator.
+
+Both routes are outside the contract, like those of `/api/sandbox/v1`. The CLI below can decide too,
+or `REVERSE_AUTO_VALIDATION_SECONDS` can validate on its own.
 
 ### The `artp` regulator CLI
 

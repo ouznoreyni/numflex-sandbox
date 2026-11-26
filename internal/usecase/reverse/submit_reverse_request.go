@@ -64,11 +64,20 @@ func (i *SubmitReverseRequestInteractor) Execute(
 		return port.ReverseView{}, entity.NumberNotPorted()
 	}
 
+	// The subscriber is frozen now, as the platform renders it in this very
+	// answer. A number the registry knows no completed porting for has none:
+	// the fields stay empty and render null.
+	subscriber, _, err := i.reverse.SubscriberOf(ctx, in.MSISDN)
+	if err != nil {
+		return port.ReverseView{}, entity.InternalError("reading the subscriber")
+	}
+
 	id := i.ids.NewID()
 	now := port.NowWritten(ctx, i.clock)
 	err = i.uow.Do(ctx, func(repos port.Repositories) error {
 		if err := repos.Reverse.Create(ctx, port.ReverseCreateInput{
 			ID: id, MSISDN: in.MSISDN, OperatorID: caller.OperatorID, RequestDate: now,
+			Subscriber: subscriber,
 		}); err != nil {
 			return entity.InternalError("creating the reverse request")
 		}

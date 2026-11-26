@@ -13,6 +13,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/ouznoreyni/numflex-sandbox/internal/entity"
 	"github.com/ouznoreyni/numflex-sandbox/internal/framework/persistence"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -130,6 +131,20 @@ func Run(ctx context.Context, db *persistence.DB) error {
 			[]string{"ROLE_OPERATEUR_ADMIN", "ROLE_USER"}); err != nil {
 			return fmt.Errorf("seed compte %s : %w", a.username, err)
 		}
+	}
+
+	// The regulator's account belongs to no operator: it validates or rejects
+	// reverse requests on /api/artp/v1, and the gateway refuses it.
+	hash, err := bcrypt.GenerateFromPassword([]byte("artp2026"), bcrypt.DefaultCost)
+	if err != nil {
+		return fmt.Errorf("hachage artp : %w", err)
+	}
+	if _, err := db.Pool.Exec(ctx,
+		`INSERT INTO utilisateur (id, username, password_hash, operateur_id, roles)
+		 VALUES ($1,$2,$3,NULL,$4) ON CONFLICT (username) DO NOTHING`,
+		"artp-user", "artp", string(hash),
+		[]string{entity.AuthorityARTP, "ROLE_USER"}); err != nil {
+		return fmt.Errorf("seed compte artp : %w", err)
 	}
 
 	return nil

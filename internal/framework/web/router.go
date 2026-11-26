@@ -21,6 +21,13 @@ const GatewayPrefix = "/api/gateway/v1"
 // there.
 const SandboxPrefix = "/api/sandbox/v1"
 
+// RegulatorPrefix carries the ARTP's own acts that the contract keeps
+// outside the gateway (§6): listing the reverse requests EN_ATTENTE, and
+// validating or rejecting one. Distinct from GatewayPrefix for the same
+// reason as SandboxPrefix, and reserved to the regulator's account
+// (ROLE_ARTP).
+const RegulatorPrefix = "/api/artp/v1"
+
 // GuardGatewayPrefix wires authenticate as a global middleware, guarded by
 // prefix, rather than as a group middleware: Gin only runs a group's
 // middleware for a route actually registered in that group, but a
@@ -44,7 +51,7 @@ func GuardGatewayPrefix(authenticate gin.HandlerFunc) gin.HandlerFunc {
 }
 
 // NewRouter declares EXACTLY the 33 routes of the ARTP contract, plus the
-// two authentication routes. No health, metrics or debug route: the sandbox
+// two authentication routes, the two sandbox routes and the regulator's two. No health, metrics or debug route: the sandbox
 // must present the same surface as the real platform. Moved from
 // internal/api/router.go (Task 18): internal/api is deleted, and this
 // package — additive since the commit that introduced NewEngine,
@@ -71,6 +78,12 @@ func NewRouter(d *Deps) *gin.Engine {
 	// Authentication is wired as a global middleware guarded by prefix, rather
 	// than as a group middleware — see GuardGatewayPrefix's own doc comment.
 	r.Use(GuardGatewayPrefix(authenticate))
+
+	// The regulator's account authenticates like any other but belongs to no
+	// operator: every gateway route would answer for nobody. Refused here,
+	// guarded by the same prefix, right after authentication.
+	requireOperator := middleware.RequireOperator(d.presenter())
+	r.Use(GuardGatewayPrefix(requireOperator))
 
 	g := r.Group(GatewayPrefix)
 
@@ -172,9 +185,20 @@ func NewRouter(d *Deps) *gin.Engine {
 	// reset button waits for an environment variable is a sandbox nobody
 	// resets.
 	sandboxCtrl := d.sandboxController()
-	sb := r.Group(SandboxPrefix, authenticate)
+	sb := r.Group(SandboxPrefix, authenticate, requireOperator)
 	sb.GET("/numeros/tranches", sandboxCtrl.Ranges)
 	sb.DELETE("/demandes", sandboxCtrl.Purge)
+
+	// The regulator's surface, outside the ARTP contract like the sandbox's:
+	// the platform validates a reverse request internally (§6). Here the
+	// ARTP account does it through two routes. A reverse request EN_ATTENTE
+	// lives only in reverse_request: no operator queue (a-traiter,
+	// a-confirmer) shows it until a validation creates its REVERSE Demande,
+	// directly at CONFIRMATION.
+	regulatorCtrl := d.regulatorController()
+	artp := r.Group(RegulatorPrefix, authenticate, middleware.RequireRegulator(d.presenter()))
+	artp.GET("/reverse-requests/en-attente", regulatorCtrl.Pending)
+	artp.POST("/reverse-requests/:id/decision", regulatorCtrl.Decide)
 
 	// The documentation, outside the gateway and outside the contract, like
 	// /api/sandbox/v1 above. No flag gates it: the folder's presence does.

@@ -2,11 +2,16 @@ package entity
 
 import "fmt"
 
-// Caller describes the operator behind the token presented on a request.
-// Roles is populated only by UserGateway.ByCredentials — the login use case
-// needs it to issue a token — and left empty by ByUsername, which the
-// authentication middleware uses: nothing downstream of a resolved request
-// reads a caller's roles today.
+// AuthorityARTP is the role carried by the regulator's account. That
+// account belongs to no operator: it may only drive /api/artp/v1 (validating
+// or rejecting a reverse request), and the operator gateway refuses it.
+const AuthorityARTP = "ROLE_ARTP"
+
+// Caller describes the user behind the token presented on a request. Roles
+// is populated by both UserGateway methods: the login use case needs it to
+// issue a token, and the authentication middleware to tell the regulator's
+// account from an operator's. OperatorID and OperatorName are empty for the
+// regulator, who belongs to no operator.
 type Caller struct {
 	UserID       string
 	Username     string
@@ -14,6 +19,20 @@ type Caller struct {
 	OperatorName string
 	Roles        []string
 }
+
+// HasRole answers whether the caller carries role.
+func (c Caller) HasRole(role string) bool {
+	for _, r := range c.Roles {
+		if r == role {
+			return true
+		}
+	}
+	return false
+}
+
+// IsOperator answers whether the caller acts for an operator — every
+// account except the regulator's.
+func (c Caller) IsOperator() bool { return c.OperatorID != "" }
 
 // CanProcess decides whether an operator may call /demandes/traitement now.
 func CanProcess(r PortingRequest, operatorID string) *Fault {

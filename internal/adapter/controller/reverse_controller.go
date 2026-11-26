@@ -34,8 +34,10 @@ func NewReverseController(
 	return &ReverseController{submit: submit, listOwn: listOwn, pres: p, clock: clock}
 }
 
-// reverseViewDTO serializes a reverse request per guide §6:
-// {id, numero, statut, dateDemande, operateur{id,name}}.
+// reverseViewDTO serializes a reverse request per guide §6, widened by the
+// 2026-11-23 capture: {id, numero, statut, dateDemande, operateur{id,nom},
+// typeAbonne, prenom, nom, numeroPiece}. A subscriber field the registry
+// could not resolve renders null.
 func reverseViewDTO(ctx context.Context, clk port.Clock, v port.ReverseView) map[string]any {
 	return map[string]any{
 		"id":          v.ID,
@@ -43,7 +45,19 @@ func reverseViewDTO(ctx context.Context, clk port.Clock, v port.ReverseView) map
 		"statut":      v.Status,
 		"dateDemande": renderedInstant(ctx, clk, v.RequestDate),
 		"operateur":   map[string]any{"id": v.OperatorID, "nom": v.OperatorName},
+		"typeAbonne":  nullable(v.Subscriber.Type),
+		"prenom":      nullable(v.Subscriber.FirstName),
+		"nom":         nullable(v.Subscriber.LastName),
+		"numeroPiece": nullable(v.Subscriber.IDNumber),
 	}
+}
+
+// nullable renders an empty string as JSON null.
+func nullable(v string) any {
+	if v == "" {
+		return nil
+	}
+	return v
 }
 
 type reverseRequestBody struct {

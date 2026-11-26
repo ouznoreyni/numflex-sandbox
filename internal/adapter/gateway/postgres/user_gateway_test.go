@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/ouznoreyni/numflex-sandbox/internal/adapter/gateway/postgres"
+	"github.com/ouznoreyni/numflex-sandbox/internal/entity"
 	"github.com/ouznoreyni/numflex-sandbox/internal/testsupport"
 )
 
@@ -111,5 +112,27 @@ func TestUserGatewayByUsernameUnknownUser(t *testing.T) {
 	}
 	if found {
 		t.Fatal("expected an unknown username not to resolve")
+	}
+}
+
+// TestUserGatewayByUsernameResolvesRegulator: the regulator's account
+// belongs to no operator. The LEFT JOIN still resolves it, with empty
+// operator fields and its ROLE_ARTP role.
+func TestUserGatewayByUsernameResolvesRegulator(t *testing.T) {
+	db := testsupport.NewTestDB(t)
+	g := postgres.NewUserGateway(db.Pool)
+
+	caller, found, err := g.ByUsername(context.Background(), "artp")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !found {
+		t.Fatal("expected the seeded artp account to resolve")
+	}
+	if caller.IsOperator() {
+		t.Fatalf("operatorId = %q, want empty", caller.OperatorID)
+	}
+	if !caller.HasRole(entity.AuthorityARTP) {
+		t.Fatalf("roles = %v, want %s", caller.Roles, entity.AuthorityARTP)
 	}
 }

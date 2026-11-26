@@ -407,6 +407,17 @@ type QueryGateway interface {
 	ByID(ctx context.Context, queue Queue, id, operatorID string) (entity.PortingRequest, bool, error)
 }
 
+// ReverseSubscriber is the subscriber a reverse request is about, frozen
+// when the request is submitted: the platform renders typeAbonne, prenom,
+// nom and numeroPiece in the answer to POST /reverse-requests (capture of
+// 2026-11-23). It comes from the last completed porting that brought the
+// number to its current holder. Process is not rendered on the reverse
+// request; the REVERSE Demande created at validation inherits it. Every
+// field is empty when the registry knows no such porting.
+type ReverseSubscriber struct {
+	Type, FirstName, LastName, IDNumber, Process string
+}
+
 // ReverseCreateInput carries the fields a new reverse request persists into
 // the reverse_request table.
 type ReverseCreateInput struct {
@@ -414,15 +425,29 @@ type ReverseCreateInput struct {
 	MSISDN      string
 	OperatorID  string
 	RequestDate time.Time
+	Subscriber  ReverseSubscriber
 }
 
 // ReverseView is a reverse request as read back right after its creation, or
-// as listed by GET /reverse-requests/mes-demandes — guide §6's shape:
-// {id, numero, statut, dateDemande, operateur{id,nom}}.
+// as listed by GET /reverse-requests/mes-demandes — guide §6's shape,
+// widened by the 2026-11-23 capture: {id, numero, statut, dateDemande,
+// operateur{id,nom}, typeAbonne, prenom, nom, numeroPiece}. DecisionDate and
+// RequestID are rendered only on the regulator's surface (/api/artp/v1):
+// the gateway's own answer carries neither.
 type ReverseView struct {
 	ID, MSISDN, Status       string
 	RequestDate              time.Time
 	OperatorID, OperatorName string
+	Subscriber               ReverseSubscriber
+	DecisionDate             *time.Time
+	RequestID                string
+}
+
+// LockedReverse is what ValidateReverse reads, under a row lock, before
+// turning a reverse request into a Demande.
+type LockedReverse struct {
+	MSISDN, OperatorID, Status string
+	Subscriber                 ReverseSubscriber
 }
 
 // ReverseGateway persists a new reverse request and reads one, or a page of
@@ -436,15 +461,22 @@ type ReverseGateway interface {
 	// paginated (GET /reverse-requests/mes-demandes accepts page and size,
 	// unlike the ten demande queues).
 	Own(ctx context.Context, operatorID string, page, size int) ([]string, error)
+	// Pending lists, in chronological order and paginated, every operator's
+	// reverse requests still EN_ATTENTE — the regulator's queue
+	// (GET /api/artp/v1/reverse-requests/en-attente).
+	Pending(ctx context.Context, page, size int) ([]string, error)
+	// SubscriberOf reads the subscriber of the last completed porting of
+	// msisdn — see ReverseSubscriber. found is false when there is none.
+	SubscriberOf(ctx context.Context, msisdn string) (ReverseSubscriber, bool, error)
 
-	// LockPending reads a reverse request's number, operator and status with
-	// a row lock (FOR UPDATE) — the read ValidateReverse (§6, Task 17) opens
-	// every validation with. err is a genuine failure (id absent included,
-	// matching the deleted internal/engine/reverse.go's own
-	// tx.QueryRow(...).Scan, which never swallowed ErrNoRows); status is
-	// returned rather than a bool so the caller can apply the same no-op
-	// rule ValidateReverse always has: only "EN_ATTENTE" is actionable.
-	LockPending(ctx context.Context, id string) (msisdn, operatorID, status string, err error)
+	// LockPending reads a reverse request with a row lock (FOR UPDATE) — the
+	// read ValidateReverse (§6, Task 17) opens every validation with. err is
+	// a genuine failure (id absent included, matching the deleted
+	// internal/engine/reverse.go's own tx.QueryRow(...).Scan, which never
+	// swallowed ErrNoRows); Status is returned rather than a bool so the
+	// caller can apply the same no-op rule ValidateReverse always has: only
+	// "EN_ATTENTE" is actionable.
+	LockPending(ctx context.Context, id string) (LockedReverse, error)
 
 	// MarkValidated records that id was validated into requestID — the same
 	// instant now also stamps the Demande just created, so both rows agree

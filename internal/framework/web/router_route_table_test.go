@@ -43,8 +43,9 @@ func buildRouter(adjust ...func(*config.Config)) *gin.Engine {
 // Nothing in the configuration moves this number any more: CORS registers
 // no route of its own, and both sandbox routes are mounted unconditionally.
 func TestRouteTableIsFixed(t *testing.T) {
-	require.Equal(t, 37, len(buildRouter().Routes()),
-		"33 gateway routes, the two authentication ones, and the two sandbox ones")
+	require.Equal(t, 39, len(buildRouter().Routes()),
+		"33 gateway routes, the two authentication ones, the two sandbox ones "+
+			"and the regulator's two")
 }
 
 // The documentation is served by the router itself, on the API's own port,
@@ -92,7 +93,7 @@ func TestMissingDocsDirRegistersNothing(t *testing.T) {
 	with := buildRouter(func(c *config.Config) {
 		c.Docs, c.DocsDir = true, filepath.Join(t.TempDir(), "absent")
 	}).Routes()
-	require.Len(t, with, 37)
+	require.Len(t, with, 39)
 }
 
 // DOCS_ENABLED=false registers nothing even when the folder is right there:
@@ -106,7 +107,7 @@ func TestDocsDisabledRegistersNothing(t *testing.T) {
 	with := buildRouter(func(c *config.Config) {
 		c.Docs, c.DocsDir = false, dir
 	}).Routes()
-	require.Len(t, with, 37)
+	require.Len(t, with, 39)
 }
 
 // Ruling R32: an unauthenticated request to an unknown path under the

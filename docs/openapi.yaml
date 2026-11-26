@@ -47,6 +47,11 @@ tags:
     description: |
       **Hors contrat ARTP** — la plateforme réelle n'a pas ces routes, et elles vivent
       sous `/api/sandbox/v1` pour que `/api/gateway/v1` garde exactement ses 33.
+  - name: ARTP
+    description: |
+      **Hors contrat ARTP** — la décision du régulateur sur une demande de reverse, que la
+      plateforme réelle prend en interne (§7.6). Sous `/api/artp/v1`, réservé au compte
+      `artp` (rôle `ROLE_ARTP`), qui n'appartient à aucun opérateur : la gateway le refuse.
 
 security:
   - bearerAuth: []
@@ -78,6 +83,9 @@ paths:
               expresso:
                 summary: EXPRESSO — opérateur tiers ; confirmation seulement
                 value: { username: expresso, password: expresso2026, rememberMe: false }
+              artp:
+                summary: ARTP — régulateur ; valide ou rejette les reverses sur /api/artp/v1
+                value: { username: artp, password: artp2026, rememberMe: false }
       responses:
         "200":
           description: Jeton JWT, valable 24 h
@@ -373,7 +381,16 @@ paths:
         **Seul l'opérateur source** (opérateur d'origine du numéro) peut soumettre.
         **Pas d'annulation** : une fois soumise, elle reste `EN_ATTENTE` jusqu'à décision de l'ARTP.
 
-        Dans le sandbox, cette décision se prend avec le CLI compagnon :
+        Tant qu'elle est `EN_ATTENTE`, elle n'apparaît dans **aucune** file d'opérateur
+        (`a-traiter`, `a-confirmer`) : c'est la validation qui crée la demande `REVERSE`,
+        directement à l'étape `CONFIRMATION`.
+
+        La réponse porte l'abonné du dernier portage du numéro (`typeAbonne`, `prenom`,
+        `nom`, `numeroPiece` — capture du 2026-11-23) ; `null` si le registre n'en connaît
+        aucun.
+
+        Dans le sandbox, la décision se prend avec le compte `artp` sur
+        `POST /api/artp/v1/reverse-requests/{id}/decision`, ou avec le CLI compagnon :
         `artp reverse validate <id>` ou `artp reverse reject <id>`.
       requestBody:
         $ref: "#/components/requestBodies/Numero"
@@ -832,6 +849,79 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/PurgeEffectuee" }
 
+  /api/artp/v1/reverse-requests/en-attente:
+    get:
+      tags: [ARTP]
+      summary: Demandes de reverse en attente de décision
+      description: |
+        Toutes les demandes de reverse encore `EN_ATTENTE`, **tous opérateurs confondus**,
+        de la plus ancienne à la plus récente. Réservé au compte `artp` ; un jeton
+        d'opérateur reçoit `ACCES_INTERDIT`.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
+      responses:
+        "200":
+          description: Les demandes en attente
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Enveloppe"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: "#/components/schemas/ReverseRequestARTP" }
+        "403": { $ref: "#/components/responses/AccesRefuse" }
+
+  /api/artp/v1/reverse-requests/{id}/decision:
+    post:
+      tags: [ARTP]
+      summary: Valider ou rejeter une demande de reverse
+      description: |
+        `accepte: true` **valide** : une demande `REVERSE` est créée directement à l'étape
+        `CONFIRMATION` (source : détenteur actuel, destinataire : opérateur d'origine). Elle
+        apparaît alors dans `GET /demandes/a-confirmer` de **tous** les opérateurs,
+        destinataire compris. Une fois toutes les confirmations reçues, le moteur prononce la
+        `COMPLETION`, réservée à l'ARTP.
+
+        `accepte: false` **rejette** : statut `REJETE`, aucune demande créée.
+
+        La décision est définitive : une seconde décision reçoit
+        `DEMANDE_REVERSE_DEJA_TRAITEE`.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+          example: "6b043cf44a9df586762b4e73"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [accepte]
+              properties:
+                accepte: { type: boolean }
+            examples:
+              valider: { value: { accepte: true } }
+              rejeter: { value: { accepte: false } }
+      responses:
+        "200":
+          description: Décision enregistrée
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Enveloppe"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ReverseRequestARTP" }
+        "400": { $ref: "#/components/responses/Erreur" }
+        "403": { $ref: "#/components/responses/AccesRefuse" }
+
 components:
 
   securitySchemes:
@@ -1069,6 +1159,22 @@ components:
         statut: { type: string, enum: [EN_ATTENTE, VALIDE, REJETE] }
         dateDemande: { type: string, format: date-time }
         operateur: { $ref: "#/components/schemas/Operateur" }
+        typeAbonne: { type: string, nullable: true, enum: [PARTICULIER, ENTREPRISE], example: PARTICULIER }
+        prenom: { type: string, nullable: true, example: MOUHAMADOU LAMINE }
+        nom: { type: string, nullable: true, example: MBENGUE }
+        numeroPiece: { type: string, nullable: true, example: "1758199901522" }
+
+    ReverseRequestARTP:
+      description: La demande de reverse telle que la voit le régulateur.
+      allOf:
+        - $ref: "#/components/schemas/ReverseRequest"
+        - type: object
+          properties:
+            dateDecision: { type: string, format: date-time, nullable: true }
+            idDemande:
+              type: string
+              nullable: true
+              description: La demande `REVERSE` créée par la validation ; `null` sinon.
 
     Incident:
       type: object

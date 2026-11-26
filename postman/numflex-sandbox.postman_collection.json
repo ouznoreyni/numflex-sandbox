@@ -38,7 +38,7 @@
                 }
               }
             },
-            "description": "Authentifie un compte du seed et rend id_token. Le script de test enregistre automatiquement {{token}}.\n\nChanger username/password pour basculer de compte : orange/orange2026, yas/yas2026, expresso/expresso2026. Plusieurs requêtes de cette collection exigent un opérateur autre que yas — leur description le précise."
+            "description": "Authentifie un compte du seed et rend id_token. Le script de test enregistre automatiquement {{token}}.\n\nChanger username/password pour basculer de compte : orange/orange2026, yas/yas2026, expresso/expresso2026, artp/artp2026 (régulateur, dossier artp). Plusieurs requêtes de cette collection exigent un opérateur autre que yas — leur description le précise."
           },
           "event": [
             {
@@ -432,9 +432,20 @@
                     }
                   }
                 },
-                "description": "Compte orange — seul l'opérateur source (origine du numéro) peut soumettre un reverse. La validation et le rejet sont réservés à l'ARTP, hors API : voir le CLI artp. Le numéro doit avoir été porté : remplacez 789001001 par un numéro que vous avez porté."
+                "description": "Compte orange — seul l'opérateur source (origine du numéro) peut soumettre un reverse. La réponse porte l'abonné du dernier portage (typeAbonne, prenom, nom, numeroPiece). Tant qu'elle est EN_ATTENTE, elle n'apparaît dans aucune file. La décision se prend avec le compte artp, dossier artp, ou le CLI artp. Le numéro doit avoir été porté : remplacez 789001001 par un numéro que vous avez porté. Le script de test enregistre {{idReverse}}."
               },
-              "response": []
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (pm.response.code === 201) { pm.environment.set(\"idReverse\", pm.response.json().data.id); }"
+                    ]
+                  }
+                }
+              ]
             },
             {
               "name": "GET /reverse-requests/mes-demandes",
@@ -1264,6 +1275,128 @@
               ]
             },
             "description": "Hors contrat ARTP. Supprime les demandes créées par l'opérateur du jeton et restaure le registre pour chaque numéro concerné. Montée par défaut ; SANDBOX_ADMIN=false la retire et elle répond alors 404."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "artp",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{token}}",
+            "type": "string"
+          }
+        ]
+      },
+      "description": "Hors contrat ARTP — la décision du régulateur sur une demande de reverse, que la plateforme prend en interne (§7.6). Compte artp/artp2026 uniquement ; un jeton d'opérateur reçoit ACCES_INTERDIT.",
+      "item": [
+        {
+          "name": "GET /reverse-requests/en-attente",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/artp/v1/reverse-requests/en-attente?page=0&size=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "artp",
+                "v1",
+                "reverse-requests",
+                "en-attente"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "Compte artp — toutes les demandes de reverse EN_ATTENTE, tous opérateurs confondus, de la plus ancienne à la plus récente."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /reverse-requests/{id}/decision (valider)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/artp/v1/reverse-requests/{{idReverse}}/decision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "artp",
+                "v1",
+                "reverse-requests",
+                "{{idReverse}}",
+                "decision"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accepte\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Compte artp — valide : crée la demande REVERSE directement à CONFIRMATION (source : détenteur actuel, destinataire : opérateur d'origine). Elle apparaît dans GET /demandes/a-confirmer chez tous les opérateurs, destinataire compris ; idDemande la désigne."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /reverse-requests/{id}/decision (rejeter)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/artp/v1/reverse-requests/{{idReverse}}/decision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "artp",
+                "v1",
+                "reverse-requests",
+                "{{idReverse}}",
+                "decision"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accepte\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Compte artp — rejette : statut REJETE, aucune demande créée. La décision est définitive : une seconde reçoit DEMANDE_REVERSE_DEJA_TRAITEE."
           },
           "response": []
         }

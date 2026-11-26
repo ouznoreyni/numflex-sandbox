@@ -25,9 +25,10 @@ package postgres
 //	Username    username        unique; both methods filter on it
 //	—           password_hash   write-only from this gateway's side: read by
 //	                            ByCredentials, compared with bcrypt, never returned
-//	Roles       roles           TEXT[]; populated by ByCredentials only — token
-//	                            issuance is the only consumer of a caller's roles
-//	—           operateur_id    join key into operateur, read by ByUsername only
+//	Roles       roles           TEXT[]; populated by both methods — token issuance,
+//	                            and the middleware telling ROLE_ARTP from an operator
+//	—           operateur_id    nullable join key into operateur (LEFT JOIN), read by
+//	                            ByUsername only; NULL for the regulator's account
 
 // Table operateur — the OperatorID/OperatorName half of entity.Caller,
 // joined in by ByUsername, and separately the full row backing
@@ -228,6 +229,15 @@ package postgres
 //	RequestDate    date_demande
 //	Status         statut         read-only on ReverseView
 //	OperatorName   —              joined from operateur.name, ReverseView only
+//	Subscriber     type_abonne,   nullable; frozen at Create from SubscriberOf
+//	               prenom, nom,   (last PORTAGE TERMINE of the number, joined
+//	               numero_piece,  with demande_client); processus is read back
+//	               processus      by LockPending only, never rendered
+//	DecisionDate   date_decision  ReverseView only, regulator's surface
+//	RequestID      demande_id     ReverseView only, regulator's surface
+//
+// Pending filters on statut = 'EN_ATTENTE', every operator, ordered by
+// date_demande, paginated — the regulator's queue (/api/artp/v1).
 //
 // Own filters on operateur_id = $1, ordered by date_demande, paginated —
 // the one queue among this task's three capabilities to accept page/size,

@@ -475,17 +475,19 @@ func (g *RequestGateway) OverdueSteps(ctx context.Context, timeoutSeconds float6
 }
 
 // CreateAtConfirmation inserts a new request directly at CONFIRMATION —
-// ValidateReverse's own INSERT (§6), moved verbatim: a REVERSE never goes
-// through ACCEPTATION or DESACTIVATION/ACTIVATION.
+// ValidateReverse's own INSERT (§6): a REVERSE never goes through
+// ACCEPTATION or DESACTIVATION/ACTIVATION. processus and routage_info are
+// written from the start, as the 2026-11-23 capture shows them.
 func (g *RequestGateway) CreateAtConfirmation(ctx context.Context, in port.CreateRequestInput) error {
 	_, err := g.db.Exec(ctx,
 		`INSERT INTO demande
 		   (id, numero, type_abonne, type_demande, statut_demande, etape_actuelle,
 		    statut_etape_actuel, operateur_source_id, operateur_destinataire_id,
-		    createur_operateur_id, date_demande, date_debut_etape)
-		 VALUES ($1,$2,$3,$4,'EN_COURS','CONFIRMATION','EN_COURS',$5,$6,$7,$8,$8)`,
+		    createur_operateur_id, processus, routage_info, date_demande, date_debut_etape)
+		 VALUES ($1,$2,$3,$4,'EN_COURS','CONFIRMATION','EN_COURS',$5,$6,$7,$8,$9,$10,$10)`,
 		in.ID, in.MSISDN, in.SubscriberType, in.RequestType,
-		in.SourceOperatorID, in.RecipientOperatorID, in.CreatorOperatorID, in.RequestDate)
+		in.SourceOperatorID, in.RecipientOperatorID, in.CreatorOperatorID,
+		in.Process, in.RoutingInfo, in.RequestDate)
 	return err
 }
 

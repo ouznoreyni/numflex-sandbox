@@ -47,14 +47,16 @@ func (g *UserGateway) ByCredentials(ctx context.Context, username, password stri
 }
 
 // ByUsername resolves the caller behind a token's subject, used by the
-// authentication middleware on every gateway-protected request.
+// authentication middleware on every protected request. The join on
+// operateur is a LEFT JOIN: the regulator's account belongs to no operator,
+// and comes back with empty OperatorID and OperatorName.
 func (g *UserGateway) ByUsername(ctx context.Context, username string) (entity.Caller, bool, error) {
 	var caller entity.Caller
 	err := g.db.QueryRow(ctx,
-		`SELECT u.id, u.username, o.id, o.nom
-		   FROM utilisateur u JOIN operateur o ON o.id = u.operateur_id
+		`SELECT u.id, u.username, COALESCE(o.id, ''), COALESCE(o.nom, ''), u.roles
+		   FROM utilisateur u LEFT JOIN operateur o ON o.id = u.operateur_id
 		  WHERE u.username = $1`, username).
-		Scan(&caller.UserID, &caller.Username, &caller.OperatorID, &caller.OperatorName)
+		Scan(&caller.UserID, &caller.Username, &caller.OperatorID, &caller.OperatorName, &caller.Roles)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return entity.Caller{}, false, nil
 	}

@@ -18,15 +18,33 @@ import (
 // automatic stand-in for it never drift apart.
 func ValidateReverse(ctx context.Context, uow port.UnitOfWork, ids port.IDGenerator, clock port.Clock, reverseID string) error {
 	return uow.Do(ctx, func(repos port.Repositories) error {
-		msisdn, operatorID, status, err := repos.Reverse.LockPending(ctx, reverseID)
+		locked, err := repos.Reverse.LockPending(ctx, reverseID)
 		if err != nil {
 			return err
 		}
-		if status != "EN_ATTENTE" {
+		if locked.Status != "EN_ATTENTE" {
 			return nil
 		}
 
-		currentHolder, err := repos.Reverse.CurrentOperatorFor(ctx, msisdn)
+		currentHolder, err := repos.Reverse.CurrentOperatorFor(ctx, locked.MSISDN)
+		if err != nil {
+			return err
+		}
+
+		// The 2026-11-23 capture shows a REVERSE at CONFIRMATION already
+		// carrying processus and routageInfo — the recipient's (the origin
+		// operator's) routing prefix. The subscriber type and the process
+		// come from the subscriber frozen at submission; a number the
+		// registry knew no porting for falls back to PARTICULIER/PREPAID.
+		subscriberType := locked.Subscriber.Type
+		if subscriberType == "" {
+			subscriberType = string(entity.SubscriberIndividual)
+		}
+		process := locked.Subscriber.Process
+		if process == "" {
+			process = "PREPAID"
+		}
+		routing, err := repos.Requests.RoutingPrefix(ctx, locked.OperatorID)
 		if err != nil {
 			return err
 		}
@@ -35,18 +53,20 @@ func ValidateReverse(ctx context.Context, uow port.UnitOfWork, ids port.IDGenera
 		now := port.NowWritten(ctx, clock)
 		if err := repos.Requests.CreateAtConfirmation(ctx, port.CreateRequestInput{
 			ID:                  id,
-			MSISDN:              msisdn,
-			SubscriberType:      string(entity.SubscriberIndividual),
+			MSISDN:              locked.MSISDN,
+			SubscriberType:      subscriberType,
 			RequestType:         string(entity.RequestTypeReverse),
 			SourceOperatorID:    currentHolder,
-			RecipientOperatorID: operatorID,
-			CreatorOperatorID:   operatorID,
+			RecipientOperatorID: locked.OperatorID,
+			CreatorOperatorID:   locked.OperatorID,
+			Process:             &process,
+			RoutingInfo:         &routing,
 			RequestDate:         now,
 		}); err != nil {
 			return err
 		}
 		if err := repos.Requests.AddNumber(ctx, port.RequestNumberInput{
-			RequestID: id, MSISDN: msisdn,
+			RequestID: id, MSISDN: locked.MSISDN, RoutingInfo: &routing,
 		}); err != nil {
 			return err
 		}

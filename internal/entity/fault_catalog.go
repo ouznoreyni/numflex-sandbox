@@ -154,3 +154,25 @@ func InternalError(message string) *Fault {
 func BadCredentials() *Fault {
 	return New(FaultAccess, "IDENTIFIANTS_INVALIDES", "Nom d'utilisateur ou mot de passe incorrect")
 }
+
+// --- Regulator (/api/artp/v1, outside the contract) ----------------------
+
+// ReverseRequestNotFound — [HYP] the ARTP's validation is outside the API
+// gateway (§6): no catalogue entry exists for it. Same Kind and code as
+// RequestNotFound, with the reverse request's own wording.
+func ReverseRequestNotFound() *Fault {
+	return New(FaultNotFound, "DEMANDE_NON_TROUVEE", "Demande de reverse introuvable")
+}
+
+// ReverseRequestAlreadyDecided — [HYP] like ReverseRequestNotFound: a
+// decision is final, a reverse request leaves EN_ATTENTE only once.
+func ReverseRequestAlreadyDecided(status string) *Fault {
+	return New(FaultState, "DEMANDE_REVERSE_DEJA_TRAITEE",
+		"Cette demande de reverse a déjà été traitée (statut : "+status+").")
+}
+
+// RegulatorOnly answers an operator's account calling the regulator's
+// surface.
+func RegulatorOnly() *Fault {
+	return New(FaultAccess, "ACCES_INTERDIT", "Cette opération est réservée à l'ARTP.")
+}
