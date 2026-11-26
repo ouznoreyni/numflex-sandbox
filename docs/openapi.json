@@ -3,7 +3,7 @@
  "info": {
   "title": "API Gateway NumFlex — sandbox local",
   "version": "2.0",
-  "description": "Double local de l'**API Gateway NumFlex de l'ARTP**, décrit d'après le\n*Guide d'utilisation — API Gateway NumFlex, version 2 (2026-08-10)*, qui est\nle contrat en vigueur.\n\n**Cette spécification décrit le contrat, c'est-à-dire le sandbox lancé en\n`FIDELITY=contract`.** En `FIDELITY=real` — le défaut — le sandbox reproduit\nles anomalies mesurées en recette : les erreurs métier sortent en `500`, aucune\nréponse d'erreur ne porte de champ `code`, et le corps n'est pas enveloppé mais\nrendu en `application/problem+json`. Les descriptions signalent ces écarts par\nleur identifiant SIT (ANO-0xx).\n\nCette page de documentation vit **à la racine, hors de la gateway** :\n`/api/gateway/v1` garde exactement les 33 routes du contrat, sans route de\nsanté, de metrics ni de documentation. Le serveur la sert lui-même, sur le\nport de l'API ; `DOCS_ENABLED=false` la retire.\n"
+  "description": "Double local de l'**API Gateway NumFlex de l'ARTP**, décrit d'après le\n*Guide d'utilisation — API Gateway NumFlex, version 2 (2026-08-10)*, qui est\nle contrat en vigueur.\n\n**Cette spécification décrit le contrat, c'est-à-dire le sandbox lancé en\n`FIDELITY=contract`.** En `FIDELITY=real` — le défaut — le sandbox reproduit\nles anomalies mesurées en recette : les erreurs métier sortent en `500`, aucune\nréponse d'erreur ne porte de champ `code`, et le corps n'est pas enveloppé mais\nrendu en `application/problem+json`. Les descriptions signalent ces écarts par\nleur identifiant SIT (ANO-0xx).\n\nCette page de documentation vit **à la racine, hors de la gateway** :\n`/api/gateway/v1` garde exactement les 33 routes du contrat, sans route de\nsanté, de metrics ni de documentation. Le serveur la sert lui-même, sur le\nport de l'API ; `DOCS_ENABLED=false` la retire.\n\n## Comptes\n\n| username | mot de passe | opérateur | routes |\n|---|---|---|---|\n| `orange` | `orange2026` | ORANGE | `/api/gateway/v1` |\n| `yas` | `yas2026` | YAS | `/api/gateway/v1` |\n| `expresso` | `expresso2026` | EXPRESSO | `/api/gateway/v1` |\n| `artp` | `artp2026` | — (régulateur, `ROLE_ARTP`) | `/api/artp/v1` uniquement |\n\n**Se connecter** : `POST /api/authenticate` avec l'un de ces comptes (exemples\nprêts dans la requête), copier l'`id_token` de la réponse, puis **Authorize** en\nhaut de la page et y coller le jeton. Il vaut 24 h.\n\n**Le compte `artp`** est le régulateur : il liste les demandes de reverse en\nattente et les valide ou les rejette (tag **ARTP**). Il n'appartient à aucun\nopérateur — la gateway lui répond `OPERATEUR_NON_TROUVE`. Pour soumettre ou\nconfirmer un reverse, reconnectez-vous avec un compte opérateur.\n"
  },
  "servers": [
   {
@@ -65,6 +65,7 @@
      "authentication"
     ],
     "summary": "Obtenir un token (§6.1)",
+    "description": "Comptes : `orange`/`orange2026`, `yas`/`yas2026`, `expresso`/`expresso2026` —\nles trois opérateurs, pour `/api/gateway/v1` — et `artp`/`artp2026`, le\nrégulateur, pour `/api/artp/v1` seulement. Choisir un exemple ci-dessous,\nexécuter, puis coller l'`id_token` dans **Authorize**.\n",
     "security": [],
     "requestBody": {
      "required": true,
@@ -1284,7 +1285,7 @@
      "ARTP"
     ],
     "summary": "Demandes de reverse en attente de décision",
-    "description": "Toutes les demandes de reverse encore `EN_ATTENTE`, **tous opérateurs confondus**,\nde la plus ancienne à la plus récente. Réservé au compte `artp` ; un jeton\nd'opérateur reçoit `ACCES_INTERDIT`.\n",
+    "description": "**Connexion** : `POST /api/authenticate` avec `{\"username\": \"artp\", \"password\": \"artp2026\"}`,\npuis **Authorize** avec l'`id_token`.\n\nToutes les demandes de reverse encore `EN_ATTENTE`, **tous opérateurs confondus**,\nde la plus ancienne à la plus récente. Réservé au compte `artp` ; un jeton\nd'opérateur reçoit `ACCES_INTERDIT`.\n",
     "parameters": [
      {
       "$ref": "#/components/parameters/Page"
@@ -1331,7 +1332,7 @@
      "ARTP"
     ],
     "summary": "Valider ou rejeter une demande de reverse",
-    "description": "`accepte: true` **valide** : une demande `REVERSE` est créée directement à l'étape\n`CONFIRMATION` (source : détenteur actuel, destinataire : opérateur d'origine). Elle\napparaît alors dans `GET /demandes/a-confirmer` de **tous** les opérateurs,\ndestinataire compris. Une fois toutes les confirmations reçues, le moteur prononce la\n`COMPLETION`, réservée à l'ARTP.\n\n`accepte: false` **rejette** : statut `REJETE`, aucune demande créée.\n\nLa décision est définitive : une seconde décision reçoit\n`DEMANDE_REVERSE_DEJA_TRAITEE`.\n",
+    "description": "**Connexion** : compte `artp` / `artp2026` (voir `POST /api/authenticate`).\n\n`accepte: true` **valide** : une demande `REVERSE` est créée directement à l'étape\n`CONFIRMATION` (source : détenteur actuel, destinataire : opérateur d'origine). Elle\napparaît alors dans `GET /demandes/a-confirmer` de **tous** les opérateurs,\ndestinataire compris. Une fois toutes les confirmations reçues, le moteur prononce la\n`COMPLETION`, réservée à l'ARTP.\n\n`accepte: false` **rejette** : statut `REJETE`, aucune demande créée.\n\nLa décision est définitive : une seconde décision reçoit\n`DEMANDE_REVERSE_DEJA_TRAITEE`.\n",
     "parameters": [
      {
       "name": "id",
@@ -1412,7 +1413,7 @@
     "type": "http",
     "scheme": "bearer",
     "bearerFormat": "JWT",
-    "description": "Jeton obtenu par `POST /api/authenticate`, valable **24 heures**.\nObligatoire sur tout endpoint du groupe `gateway`.\n"
+    "description": "Jeton obtenu par `POST /api/authenticate`, valable **24 heures**.\nObligatoire sur tout endpoint du groupe `gateway` (comptes opérateurs) et\nsur `/api/artp/v1` (compte `artp` / `artp2026`).\n"
    }
   },
   "parameters": {

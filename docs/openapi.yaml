@@ -20,6 +20,24 @@ info:
     santé, de metrics ni de documentation. Le serveur la sert lui-même, sur le
     port de l'API ; `DOCS_ENABLED=false` la retire.
 
+    ## Comptes
+
+    | username | mot de passe | opérateur | routes |
+    |---|---|---|---|
+    | `orange` | `orange2026` | ORANGE | `/api/gateway/v1` |
+    | `yas` | `yas2026` | YAS | `/api/gateway/v1` |
+    | `expresso` | `expresso2026` | EXPRESSO | `/api/gateway/v1` |
+    | `artp` | `artp2026` | — (régulateur, `ROLE_ARTP`) | `/api/artp/v1` uniquement |
+
+    **Se connecter** : `POST /api/authenticate` avec l'un de ces comptes (exemples
+    prêts dans la requête), copier l'`id_token` de la réponse, puis **Authorize** en
+    haut de la page et y coller le jeton. Il vaut 24 h.
+
+    **Le compte `artp`** est le régulateur : il liste les demandes de reverse en
+    attente et les valide ou les rejette (tag **ARTP**). Il n'appartient à aucun
+    opérateur — la gateway lui répond `OPERATEUR_NON_TROUVE`. Pour soumettre ou
+    confirmer un reverse, reconnectez-vous avec un compte opérateur.
+
 servers:
   # Relative : « Try it out » appelle l'origine qui sert la page — le serveur
   # partagé comme un poste local, sans spécification à réécrire au déploiement.
@@ -61,6 +79,11 @@ paths:
     post:
       tags: [authentication]
       summary: Obtenir un token (§6.1)
+      description: |
+        Comptes : `orange`/`orange2026`, `yas`/`yas2026`, `expresso`/`expresso2026` —
+        les trois opérateurs, pour `/api/gateway/v1` — et `artp`/`artp2026`, le
+        régulateur, pour `/api/artp/v1` seulement. Choisir un exemple ci-dessous,
+        exécuter, puis coller l'`id_token` dans **Authorize**.
       security: []
       requestBody:
         required: true
@@ -854,6 +877,9 @@ paths:
       tags: [ARTP]
       summary: Demandes de reverse en attente de décision
       description: |
+        **Connexion** : `POST /api/authenticate` avec `{"username": "artp", "password": "artp2026"}`,
+        puis **Authorize** avec l'`id_token`.
+
         Toutes les demandes de reverse encore `EN_ATTENTE`, **tous opérateurs confondus**,
         de la plus ancienne à la plus récente. Réservé au compte `artp` ; un jeton
         d'opérateur reçoit `ACCES_INTERDIT`.
@@ -880,6 +906,8 @@ paths:
       tags: [ARTP]
       summary: Valider ou rejeter une demande de reverse
       description: |
+        **Connexion** : compte `artp` / `artp2026` (voir `POST /api/authenticate`).
+
         `accepte: true` **valide** : une demande `REVERSE` est créée directement à l'étape
         `CONFIRMATION` (source : détenteur actuel, destinataire : opérateur d'origine). Elle
         apparaît alors dans `GET /demandes/a-confirmer` de **tous** les opérateurs,
@@ -931,7 +959,8 @@ components:
       bearerFormat: JWT
       description: |
         Jeton obtenu par `POST /api/authenticate`, valable **24 heures**.
-        Obligatoire sur tout endpoint du groupe `gateway`.
+        Obligatoire sur tout endpoint du groupe `gateway` (comptes opérateurs) et
+        sur `/api/artp/v1` (compte `artp` / `artp2026`).
 
   parameters:
     IdDemande:
